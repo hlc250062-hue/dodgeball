@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON DODGE: LEGACY SUPREME</title>
+    <style>
+        :root { 
+            --rare: #0070dd; --srare: #a335ee; --epic: #ff00ff; 
+            --legend: #ff8000; --special: #ff4444; --ult: #00ffcc;
+            --neon: #00f2ff; --bg: #050508; 
+        }
+        body { margin: 0; background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
+        #ui-layer { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; background: radial-gradient(circle, #101020 0%, #000 100%); z-index: 2000; }
+        #menu-box { width: 92%; max-width: 440px; background: var(--bg); border: 2px solid #333; border-radius: 15px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 50px rgba(0,242,255,0.2); }
+        .nav { display: flex; background: rgba(255,255,255,0.05); }
+        .nav-btn { flex: 1; padding: 15px; border: none; background: none; color: #555; cursor: pointer; font-size: 10px; font-weight: bold; text-transform: uppercase; }
+        .nav-btn.active { color: var(--neon); border-bottom: 2px solid var(--neon); }
+        .content { padding: 15px; height: 420px; overflow-y: auto; display: none; }
+        .content.active { display: block; }
+        .card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 12px; border-radius: 10px; margin-bottom: 10px; font-size: 11px; }
+        .btn-action { background: linear-gradient(45deg, #333, #111); border: 1px solid #444; padding: 10px; width: 100%; border-radius: 8px; font-weight: bold; color: #fff; margin-bottom: 5px; cursor: pointer; text-transform: uppercase; font-size: 10px; }
+        .btn-launch { background: #00ff66; border: none; padding: 20px; width: 100%; font-size: 22px; font-weight: 900; color: #000; text-transform: uppercase; cursor: pointer; }
+        #hud { position: absolute; top: 0; width: 100%; padding: 15px; display: none; justify-content: space-between; z-index: 500; background: rgba(0,0,0,0.8); font-family: monospace; box-sizing: border-box; }
+        #ability-ctrl { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: none; z-index: 500; }
+        #charge-btn { width: 85px; height: 85px; border-radius: 50%; border: 4px solid var(--neon); background: #000; color: #fff; font-weight: bold; cursor: pointer; font-size: 18px; }
+        canvas { display: none; background: #000; position: absolute; top:0; left:0; z-index: 10; }
+        .rarity-Rare { color: var(--rare); }
+        .rarity-Super-Rare { color: var(--srare); }
+        .rarity-Epic { color: var(--epic); }
+        .rarity-Legendary { color: var(--legend); }
+        .rarity-Special { color: var(--special); }
+        .rarity-Ultimate { color: var(--ult); font-weight: bold; text-shadow: 0 0 8px var(--ult); }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div id="h-world">WORLD: 1</div>
+        <div id="h-score">SCORE: 0</div>
+        <div style="color:var(--neon)">WINS: <span id="h-wins-hud">0</span></div>
+        <div style="color:var(--special)">HP: <span id="h-hp">5</span></div>
+    </div>
+    <div id="ability-ctrl"><button id="charge-btn" onclick="triggerAbility()">0%</button></div>
+    
+    <div id="ui-layer">
+        <div id="menu-box">
+            <div class="nav">
+                <button class="nav-btn active" onclick="setTab('hng', this)">Hangar</button>
+                <button class="nav-btn" onclick="setTab('mkt', this)">Market</button>
+            </div>
+            <div id="hng" class="content active">
+                <button class="btn-action" style="background:var(--legend); color:#000;" onclick="claimDaily()">🎁 CLAIM DAILY SUPPLY</button>
+                <div class="card" id="streak-info" style="text-align:center; color:var(--legend)">Streak: 0/7</div>
+                <div class="card">WINS: <span id="m-wins" style="color:#0f6">0</span></div>
+                <div class="card" id="loadout-display"></div>
+                <button class="btn-action" onclick="save(true)">MANUAL SAVE</button>
+            </div>
+            <div id="mkt" class="content">
+                <button class="btn-action" id="drone-roll-btn" onclick="rollGear('drone', 25)">Roll Drone (25W)</button>
+                <button class="btn-action" onclick="rollGear('artifact', 30)">Roll Artifact (30W)</button>
+                <button class="btn-action" onclick="rollGear('pet', 20)">Roll Pet (20W)</button>
+                <button class="btn-action" onclick="rollGear('engine', 15)">Roll Engine (15W)</button>
+                <button class="btn-action" onclick="rollGear('ability', 10)">Roll Ability (10W)</button>
+            </div>
+            <button class="btn-launch" onclick="launchGame()">START MISSION</button>
+        </div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+        const RARITIES = [
+            { n: "Rare", c: "#0070dd", w: 50, val: 1 },
+            { n: "Super Rare", c: "#a335ee", w: 80, val: 2 },
+            { n: "Epic", c: "#ff00ff", w: 92, val: 3 },
+            { n: "Legendary", c: "#ff8000", w: 97, val: 4 },
+            { n: "Special", c: "#ff4444", w: 99.5, val: 5 },
+            { n: "Ultimate", c: "#00ffcc", w: 100, val: 7 }
+        ];
+
+        let wins = parseInt(localStorage.getItem('nd_wins')) || 0;
+        let streak = parseInt(localStorage.getItem('nd_streak')) || 0;
+        let lastDaily = parseInt(localStorage.getItem('nd_daily_ts')) || 0;
+        let loadout = JSON.parse(localStorage.getItem('nd_loadout')) || { drone:null, artifact:null, pet:null, engine:null };
+        let ability = JSON.parse(localStorage.getItem('nd_ability')) || null;
+        
+        let active = false, score = 0, lives = 5, energy = 0, balls = [], targetX = canvas.width/2;
+        let player = { x: canvas.width/2, trail: [], inv: 0 };
+        let currentWorld = 1, baseSpeed = 6.5, nextWinMilestone = 5000, droneTimer = 0;
+
+        function rollGear(type, cost) {
+            let actualCost = (type === 'drone' && !loadout.drone) ? 0 : cost;
+            if(wins < actualCost) return alert("Insufficient Wins!");
+            wins -= actualCost;
+            if(type === 'ability') {
+                const abs = [{n:'Shield', d:'Ghost'}, {n:'Nova', d:'Blast'}, {n:'Slow-Mo', d:'Time'}];
+                ability = abs[Math.floor(Math.random()*abs.length)];
+            } else {
+                let rng = Math.random() * 100;
+                let r = RARITIES.find(x => rng <= x.w);
+                loadout[type] = { rarity: r.n, color: r.c, level: r.val };
+            }
+            save(); refresh();
+        }
+
+        function claimDaily() {
+            let now = Date.now();
+            if (now - lastDaily < 86400000) return alert("Recharging...");
+            streak++; lastDaily = now;
+            let reward = (streak === 7) ? 100 : 20;
+            wins += reward;
+            if (streak >= 7) streak = 0;
+            save(); refresh(); alert(`Claimed ${reward} Wins!`);
+        }
+
+        function save(alertMe) {
+            localStorage.setItem('nd_wins', wins);
+            localStorage.setItem('nd_streak', streak);
+            localStorage.setItem('nd_daily_ts', lastDaily);
+            localStorage.setItem('nd_loadout', JSON.stringify(loadout));
+            localStorage.setItem('nd_ability', JSON.stringify(ability));
+            if(alertMe) alert("Data Encrypted.");
+        }
+
+        function refresh() {
+            document.getElementById('m-wins').innerText = wins;
+            document.getElementById('h-wins-hud').innerText = wins;
+            document.getElementById('streak-info').innerText = `Streak: ${streak}/7`;
+            let container = document.getElementById('loadout-display');
+            container.innerHTML = "<b>HANGAR LOADOUT:</b>";
+            for(let k in loadout) {
+                let item = loadout[k];
+                container.innerHTML += `<div class="rarity-${item?.rarity.replace(' ','-')}">${k.toUpperCase()}: ${item ? item.rarity : 'NONE'}</div>`;
+            }
+            document.getElementById('drone-roll-btn').innerText = !loadout.drone ? "Roll Drone (FREE FIRST)" : "Roll Drone (25W)";
+        }
+
+        function launchGame() {
+            if(!ability) return alert("Roll an Ability in the Market!");
+            active = true; score = 0; balls = []; energy = 0; lives = 5; currentWorld = 1; nextWinMilestone = 5000;
+            player.trail = [];
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('hud').style.display = 'flex';
+            document.getElementById('ability-ctrl').style.display = 'block';
+            canvas.style.display = 'block';
+            loop();
+        }
+
+        function triggerAbility() {
+            if(energy < 100) return; energy = 0;
+            if(ability.n === 'Shield') player.inv = 300;
+            if(ability.n === 'Nova') balls = [];
+            if(ability.n === 'Slow-Mo') window.slowMo = 300;
+        }
+
+        function loop() {
+            if(!active) return;
+            // World Colors
+            let bg = "#000";
+            if(score >= 4000) { bg = "#150505"; currentWorld = 2; }
+            if(score >= 8000) { bg = "#050515"; currentWorld = 3; }
+            if(score >= 12000) { bg = "#100515"; currentWorld = 4; }
+            ctx.fillStyle = bg; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+            // Win milestones
+            if(score >= nextWinMilestone) { wins++; nextWinMilestone += 5000; }
+
+            // Movement & Snake Trail
+            player.x += (targetX - player.x) * 0.22;
+            player.trail.push({x: player.x, y: canvas.height-85});
+            
+            // Artifact Effect: Trail Length
+            let len = 6 + (loadout.artifact ? loadout.artifact.level * 4 : 0);
+            if(player.trail.length > len) player.trail.shift();
+
+            player.trail.forEach((p, i) => {
+                ctx.fillStyle = loadout.artifact ? loadout.artifact.color : '#00f2ff';
+                ctx.globalAlpha = i / player.trail.length;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 8 + i, 0, 7); ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Drone Guardian Logic
+            if(loadout.drone) {
+                droneTimer++;
+                ctx.fillStyle = loadout.drone.color;
+                let orbitX = player.x + Math.sin(droneTimer*0.1)*50;
+                let orbitY = (canvas.height-85) + Math.cos(droneTimer*0.1)*30;
+                ctx.fillRect(orbitX-5, orbitY-5, 12, 12);
+                
+                // Attack: Legendary+ auto-clears closest ball
+                if(loadout.drone.level >= 4 && droneTimer % 120 === 0 && balls.length > 0) {
+                    balls.shift();
+                    ctx.strokeStyle = loadout.drone.color; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(orbitX, orbitY); ctx.lineTo(player.x, 0); ctx.stroke();
+                }
+            }
+
+            if(player.inv > 0) {
+                ctx.strokeStyle = '#00f2ff'; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.arc(player.x, canvas.height-85, 45, 0, 7); ctx.stroke();
+                player.inv--;
+            }
+
+            // Ball Spawning (Harvey/Reaper)
+            if(Math.random() < 0.07) {
+                let r = Math.random();
+                let type = (r < 0.07 && score > 10000) ? "reaper" : (r < 0.20 ? "heavy" : "norm");
+                balls.push({x: Math.random()*canvas.width, y:-40, t: type});
+            }
+
+            let speed = baseSpeed + (score/1200);
+            if(window.slowMo > 0) { speed *= 0.45; window.slowMo--; }
+
+            balls.forEach((b, i) => {
+                let s = speed;
+                if(b.t === "heavy") { s *= 0.6; ctx.fillStyle = "#666"; ctx.beginPath(); ctx.arc(b.x, b.y, 28, 0, 7); }
+                else if(b.t === "reaper") { s *= 2.0; ctx.fillStyle = "#f03"; ctx.beginPath(); ctx.arc(b.x, b.y, 11, 0, 7); }
+                else { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(b.x, b.y, 10, 0, 7); }
+                b.y += s; ctx.fill();
+
+                let hit = b.t === "heavy" ? 45 : 28;
+                if(Math.hypot(b.x-player.x, b.y-(canvas.height-85)) < hit) {
+                    if(player.inv <= 0) { lives--; if(lives <= 0) location.reload(); }
+                    balls.splice(i, 1);
+                } else if(b.y > canvas.height) { balls.splice(i,1); score += 10; }
+            });
+
+            energy += 0.18; if(energy > 100) energy = 100;
+            document.getElementById('charge-btn').innerText = Math.floor(energy) + "%";
+            document.getElementById('h-score').innerText = "SCORE: " + score;
+            document.getElementById('h-hp').innerText = "HP: " + lives;
+            document.getElementById('h-world').innerText = "WORLD: " + currentWorld;
+            document.getElementById('h-wins-hud').innerText = wins;
+            requestAnimationFrame(loop);
+        }
+
+        window.ontouchmove = e => targetX = e.touches[0].clientX;
+        setTab('hng', document.querySelector('.nav-btn'));
+        refresh();
+    </script>
+</body>
+</html>
